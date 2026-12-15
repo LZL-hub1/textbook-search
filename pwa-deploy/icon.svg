@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#12172B"/><stop offset="0.55" stop-color="#0A0D18"/><stop offset="1" stop-color="#070912"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.26" cy="0.16" r="0.72">
+      <stop offset="0" stop-color="#5B7BFF" stop-opacity="0.34"/>
+      <stop offset="0.55" stop-color="#9B6BFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#9B6BFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B7BFF"/><stop offset="0.52" stop-color="#9B6BFF"/><stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="accHandle" gradientUnits="userSpaceOnUse" x1="370" y1="296" x2="440" y2="366">
+      <stop offset="0" stop-color="#9B6BFF"/><stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="pageR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#CFD8F5"/><stop offset="1" stop-color="#98A5D2"/>
+    </linearGradient>
+    <linearGradient id="pageL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E2E8FB"/>
+    </linearGradient>
+    <linearGradient id="hit" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5B7BFF"/><stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+  </defs>
+
+  <g id="bg-layer">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+  </g>
+
+  <g id="mark" transform="translate(-10,-12)">
+    <g id="book">
+      <path d="M100 190 Q100 181 111 183 L243 205 Q252 207 252 216 L252 340 Q252 351 241 349 L111 325 Q100 323 100 313 Z" fill="url(#pageL)"/>
+      <path d="M412 190 Q412 181 401 183 L269 205 Q260 207 260 216 L260 340 Q260 351 271 349 L401 325 Q412 323 412 313 Z" fill="url(#pageR)"/>
+      <rect x="250" y="204" width="12" height="146" rx="6" fill="#B3BDDF"/>
+      <g fill="#1B2138" opacity="0.15">
+        <rect x="124" y="246" width="106" height="9" rx="4.5"/>
+        <rect x="124" y="274" width="92" height="9" rx="4.5"/>
+        <rect x="124" y="302" width="74" height="9" rx="4.5"/>
+      </g>
+      <g fill="#1B2138" opacity="0.14">
+        <rect x="284" y="246" width="86" height="9" rx="4.5"/>
+      </g>
+    </g>
+
+    <g id="glass">
+      <line x1="374" y1="300" x2="430" y2="356" stroke="url(#accHandle)" stroke-width="23" stroke-linecap="round"/>
+      <circle cx="330" cy="256" r="84" fill="#080B16" opacity="0.45"/>
+      <circle cx="330" cy="256" r="77" fill="#0B0F1E" opacity="0.66"/>
+      <g>
+        <rect x="296" y="232" width="68" height="10" rx="5" fill="#EEF2FB" opacity="0.40"/>
+        <rect x="304" y="256" width="52" height="10" rx="5" fill="url(#hit)"/>
+        <rect x="296" y="280" width="60" height="10" rx="5" fill="#EEF2FB" opacity="0.30"/>
+      </g>
+      <circle cx="330" cy="256" r="77" fill="none" stroke="url(#acc)" stroke-width="15"/>
+    </g>
+  </g>
+</svg>

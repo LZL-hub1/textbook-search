@@ -5837,6 +5837,19 @@ const CSS = [
 '  border:1px solid var(--line-2,rgba(255,255,255,.16));background:var(--bg-3,#161B27);',
 '  color:var(--text-1,#EEF2FB);font-family:var(--mono,monospace);font-size:13px;outline:none}',
 '.ps-settings input:focus{border-color:var(--accent,#98A4FF)}',
+'.ps-crop-stage{position:relative;background:#000;border-radius:10px;overflow:hidden;',
+'  display:flex;align-items:center;justify-content:center;min-height:220px;max-height:52vh;',
+'  touch-action:none;user-select:none;-webkit-user-select:none}',
+'.ps-crop-stage img{max-width:100%;max-height:52vh;object-fit:contain;pointer-events:none;display:block}',
+'.ps-crop-box{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);',
+'  cursor:move;touch-action:none}',
+'.ps-crop-box::after{content:"";position:absolute;inset:0;border:1px solid rgba(255,255,255,.4)}',
+'.ps-crop-handle{position:absolute;width:22px;height:22px;background:#fff;border-radius:50%;',
+'  box-shadow:0 1px 4px rgba(0,0,0,.5);touch-action:none}',
+'.ps-crop-handle[data-h="nw"]{left:-11px;top:-11px;cursor:nwse-resize}',
+'.ps-crop-handle[data-h="ne"]{right:-11px;top:-11px;cursor:nesw-resize}',
+'.ps-crop-handle[data-h="sw"]{left:-11px;bottom:-11px;cursor:nesw-resize}',
+'.ps-crop-handle[data-h="se"]{right:-11px;bottom:-11px;cursor:nwse-resize}',
 '.ps-body{padding:16px 18px 18px}',
 '.ps-stage{position:relative;background:var(--bg-1,#0B0E17);border:1px solid var(--line,rgba(255,255,255,.09));',
 '  border-radius:10px;min-height:200px;display:flex;align-items:center;justify-content:center;overflow:hidden}',
@@ -5914,7 +5927,8 @@ overlay.innerHTML =
         '<button class="btn" id="psCamBtn" type="button">打开摄像头</button>' +
         '<button class="btn" id="psShotBtn" type="button" hidden>📸 拍照</button>' +
         '<button class="btn" id="psRetakeBtn" type="button" hidden>↺ 重拍</button>' +
-        '<button class="btn" id="psPickBtn" type="button">🖼 选择 / 拍摄图片</button>' +
+        '<button class="btn" id="psGalleryBtn" type="button">🖼 从相册选取</button>' +
+        '<button class="btn" id="psCaptureBtn" type="button">📷 拍照上传</button>' +
         '<button class="btn primary" id="psGoBtn" type="button" hidden>🔍 识别并搜索</button>' +
       '</div>' +
       '<div id="psResultWrap" hidden>' +
@@ -5928,19 +5942,26 @@ overlay.innerHTML =
     '</div>' +
   '</div>';
 document.body.appendChild(overlay);
-const fileInput = document.createElement('input');
-fileInput.type = 'file';
-fileInput.id = 'psFile';
-fileInput.accept = 'image/*';
-fileInput.capture = 'environment'; /* 移动端直接调起相机，桌面端为文件选择 */
-fileInput.hidden = true;
-document.body.appendChild(fileInput);
+/* 两个独立文件输入：相册（无 capture → iOS 弹相册选择器）与拍照（capture → 调起相机） */
+const galleryInput = document.createElement('input');
+galleryInput.type = 'file';
+galleryInput.id = 'psFile';
+galleryInput.accept = 'image/*';
+galleryInput.hidden = true;
+document.body.appendChild(galleryInput);
+const captureInput = document.createElement('input');
+captureInput.type = 'file';
+captureInput.id = 'psCaptureFile';
+captureInput.accept = 'image/*';
+captureInput.capture = 'environment'; /* 直接调起系统相机 */
+captureInput.hidden = true;
+document.body.appendChild(captureInput);
 
 const $ = id => overlay.querySelector('#' + id);
 const video = $('psVideo'), imgEl = $('psImg'), busyEl = $('psBusy'),
       busyText = $('psBusyText'), emptyEl = $('psEmpty'),
       camBtn = $('psCamBtn'), shotBtn = $('psShotBtn'), retakeBtn = $('psRetakeBtn'),
-      pickBtn = $('psPickBtn'), goBtn = $('psGoBtn'),
+      galleryBtn = $('psGalleryBtn'), captureBtn = $('psCaptureBtn'), goBtn = $('psGoBtn'),
       resultWrap = $('psResultWrap'), textEl = $('psText'), tagsEl = $('psTags'),
       searchAllBtn = $('psSearchAll'), tipEl = $('psTip');
 
@@ -6031,9 +6052,9 @@ function shoot(){
   cv.width = Math.round(video.videoWidth * scale);
   cv.height = Math.round(video.videoHeight * scale);
   cv.getContext('2d').drawImage(video, 0, 0, cv.width, cv.height);
-  setImage(cv.toDataURL('image/png'));
   stopCam();
   video.style.display = 'none';
+  openCrop(cv.toDataURL('image/png')); /* 拍照同样进裁剪界面 */
 }
 function setImage(dataUrl){
   imgEl.src = dataUrl;
@@ -6046,25 +6067,188 @@ function setImage(dataUrl){
   tip();
 }
 
-/* ---------- 6. 图片载入与压缩 ---------- */
+/* ---------- 6. 图片载入（HEIC 容错）与裁剪 ---------- */
 function loadFile(file){
-  if(!file || !/^image\//.test(file.type)){ tip('请选择图片文件（JPG / PNG / HEIC 转出的图片等）。', true); return; }
+  if(!file){ return; }
+  if(!/^image\//.test(file.type)){
+    tip('请选择图片文件（JPG / PNG 等）。', true);
+    return;
+  }
   const fr = new FileReader();
-  fr.onload = () => {
-    const im = new Image();
-    im.onload = () => {
-      const scale = Math.min(1, 1600 / Math.max(im.width, im.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(im.width * scale);
-      cv.height = Math.round(im.height * scale);
-      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-      setImage(cv.toDataURL('image/png'));
-    };
-    im.onerror = () => tip('图片解析失败，请换一张试试。', true);
-    im.src = fr.result;
-  };
+  fr.onload = () => openCrop(fr.result);
   fr.onerror = () => tip('图片读取失败。', true);
   fr.readAsDataURL(file);
+}
+/* HEIC/解码失败容错：canvas 解码不出（iOS 的 HEIC 场景）→ 直接把原图交给裁剪器展示，
+   云 OCR（OCR.space）能自行处理多格式；本地 Tesseract 走 preprocess 的兜底分支 */
+function decodeImage(dataUrl){
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => resolve({ ok: true, img: im });
+    im.onerror = () => resolve({ ok: false, url: dataUrl });
+    im.src = dataUrl;
+  });
+}
+
+/* ---------- 6b. 图片裁剪器（触摸 + 鼠标，拖动矩形框选） ---------- */
+let cropState = null; /* { img, box:{x,y,w,h}（图像坐标系） } */
+function closeCrop(){
+  const ov = document.getElementById('psCropOverlay');
+  if(ov) ov.remove();
+  cropState = null;
+}
+function openCrop(dataUrl){
+  closeCrop();
+  const im = new Image();
+  im.onload = () => {
+    buildCropUI(im, dataUrl, true);
+    im = null;
+  };
+  im.onerror = () => {
+    /* 解码失败（HEIC 等）：无法本地裁剪，直接原图进入识别流程 */
+    buildCropUI(null, dataUrl, false);
+  };
+  im.src = dataUrl;
+}
+function buildCropUI(imgObj, dataUrl, canCrop){
+  const ov = document.createElement('div');
+  ov.id = 'psCropOverlay';
+  ov.className = 'ps-overlay';
+  ov.innerHTML =
+    '<div class="ps-box" style="width:min(560px,100%)">' +
+      '<div class="ps-head"><span class="ps-title">✂️ 裁剪识别区域</span>' +
+        '<button class="ps-close" id="psCropCancel" type="button">✕</button></div>' +
+      '<div class="ps-body">' +
+        '<div class="ps-crop-stage" id="psCropStage">' +
+          '<img id="psCropImg" alt="待裁剪">' +
+          '<div id="psCropBox" class="ps-crop-box" hidden>' +
+            '<span class="ps-crop-handle" data-h="nw"></span><span class="ps-crop-handle" data-h="ne"></span>' +
+            '<span class="ps-crop-handle" data-h="sw"></span><span class="ps-crop-handle" data-h="se"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ps-actions" style="margin-top:12px">' +
+          '<button class="btn" id="psCropReset" type="button">↺ 重选全部</button>' +
+          '<button class="btn primary" id="psCropOk" type="button">✓ 确认裁剪</button>' +
+        '</div>' +
+        '<div class="ps-tip" id="psCropTip">' +
+          (canCrop ? '拖动四角调整选区，或拖动选区移动。裁掉公式/批注等无关区域能提高识别准确率。'
+                   : '此图格式浏览器无法预览（如 iPhone 的 HEIC），已跳过裁剪直接使用原图。') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+  const stage = ov.querySelector('#psCropStage');
+  const imgEl2 = ov.querySelector('#psCropImg');
+  const boxEl = ov.querySelector('#psCropBox');
+  const okBtn = ov.querySelector('#psCropOk');
+  const resetBtn = ov.querySelector('#psCropReset');
+  imgEl2.src = dataUrl;
+  ov.querySelector('#psCropCancel').addEventListener('click', closeCrop);
+
+  if(!canCrop){
+    okBtn.textContent = '✓ 使用整图';
+    okBtn.addEventListener('click', () => { closeCrop(); setImage(dataUrl); });
+    resetBtn.hidden = true;
+    boxEl.hidden = true;
+    return;
+  }
+  const W = imgObj.width, H = imgObj.height;
+  cropState = { img: imgObj, box: null };
+  /* 初始选区：80% 居中 */
+  const setBox = b => {
+    cropState.box = b;
+    /* stage 内按显示尺寸换算 */
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const r = Math.min(sw / W, sh / H);
+    const dw = W * r, dh = H * r;
+    const ox = (sw - dw) / 2, oy = (sh - dh) / 2;
+    boxEl.hidden = false;
+    boxEl.style.left = (ox + b.x * r) + 'px';
+    boxEl.style.top = (oy + b.y * r) + 'px';
+    boxEl.style.width = (b.w * r) + 'px';
+    boxEl.style.height = (b.h * r) + 'px';
+  };
+  /* 图片渲染完成后初始化（等待布局） */
+  const initBox = () => {
+    setBox({ x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 });
+  };
+  if(imgEl2.complete) setTimeout(initBox, 30);
+  else imgEl2.addEventListener('load', () => setTimeout(initBox, 30));
+  resetBtn.addEventListener('click', initBox);
+  /* 触摸/鼠标交互：统一走 stage 级事件委托，靠 e.target 的 data-h 判定四角缩放或整体移动 */
+  let drag = null; /* { mode:'move'|'nw|ne|sw|se', start:{x,y}(图像坐标), box0 } */
+  const point = e => {
+    const t = e.touches ? e.touches[0] : (e.changedTouches ? e.changedTouches[0] : e);
+    const rect = stage.getBoundingClientRect();
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+  };
+  const dispToImg = p => {
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const r = Math.min(sw / W, sh / H);
+    const ox = (sw - W * r) / 2, oy = (sh - H * r) / 2;
+    return { x: (p.x - ox) / r, y: (p.y - oy) / r };
+  };
+  const onDown = e => {
+    if(!cropState.box) return;
+    let mode = 'move';
+    const t = e.target;
+    if(t && t.getAttribute && t.getAttribute('data-h')) mode = t.getAttribute('data-h');
+    else if(e.targetTouches && e.targetTouches.length){ /* touchstart 目标即触点元素 */ }
+    drag = { mode: mode, start: dispToImg(point(e)), box0: Object.assign({}, cropState.box) };
+    e.preventDefault();
+  };
+  const onMove = e => {
+    if(!drag) return;
+    const p = dispToImg(point(e));
+    const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    const b = drag.box0;
+    let nb;
+    if(drag.mode === 'move'){
+      nb = {
+        x: Math.max(0, Math.min(W - b.w, b.x + dx)),
+        y: Math.max(0, Math.min(H - b.h, b.y + dy)),
+        w: b.w, h: b.h
+      };
+    }else{
+      let x1 = b.x, y1 = b.y, x2 = b.x + b.w, y2 = b.y + b.h;
+      if(drag.mode.indexOf('w') !== -1) x1 = Math.min(x2 - 20, Math.max(0, b.x + dx));
+      if(drag.mode.indexOf('e') !== -1) x2 = Math.max(x1 + 20, Math.min(W, b.x + b.w + dx));
+      if(drag.mode.indexOf('n') !== -1) y1 = Math.min(y2 - 20, Math.max(0, b.y + dy));
+      if(drag.mode.indexOf('s') !== -1) y2 = Math.max(y1 + 20, Math.min(H, b.y + b.h + dy));
+      nb = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    }
+    setBox(nb);
+    e.preventDefault();
+  };
+  const onUp = () => { drag = null; };
+  /* mousedown/touchstart 绑定在 stage 上（事件冒泡到 stage，target 即真实触点） */
+  stage.addEventListener('mousedown', onDown);
+  stage.addEventListener('touchstart', onDown, { passive: false });
+  stage.addEventListener('mousemove', onMove);
+  stage.addEventListener('touchmove', onMove, { passive: false });
+  document.addEventListener('mouseup', onUp);
+  document.addEventListener('touchend', onUp);
+  ov.addEventListener('click', e => { if(e.target === ov) closeCrop(); });
+  /* 确认裁剪：canvas 输出所选区域 */
+  okBtn.addEventListener('click', () => {
+    if(!cropState || !cropState.box){
+      closeCrop();
+      setImage(dataUrl);
+      return;
+    }
+    const b = cropState.box;
+    try{
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(b.w));
+      cv.height = Math.max(1, Math.round(b.h));
+      cv.getContext('2d').drawImage(imgObj, b.x, b.y, b.w, b.h, 0, 0, cv.width, cv.height);
+      closeCrop();
+      setImage(cv.toDataURL('image/png'));
+    }catch(e){
+      closeCrop();
+      setImage(dataUrl);
+    }
+  });
 }
 
 /* ---------- 7. OCR（Tesseract.js 按需加载，多 CDN 回退 + 引擎复用） ---------- */
@@ -6609,8 +6793,12 @@ testKeysBtn.addEventListener('click', async () => {
 camBtn.addEventListener('click', startCam);
 shotBtn.addEventListener('click', shoot);
 retakeBtn.addEventListener('click', () => { resetStage(); startCam(); });
-pickBtn.addEventListener('click', () => { stopCam(); video.style.display = 'none'; shotBtn.hidden = true; fileInput.value = ''; fileInput.click(); });
-fileInput.addEventListener('change', () => { loadFile(fileInput.files && fileInput.files[0]); fileInput.value = ''; });
+/* 相册按钮：不带 capture，iOS 上弹出相册选择器（原先的 capture 属性是相册失效的根因） */
+galleryBtn.addEventListener('click', () => { stopCam(); video.style.display = 'none'; shotBtn.hidden = true; galleryInput.value = ''; galleryInput.click(); });
+/* 拍照上传按钮：带 capture，直接调起系统相机 */
+captureBtn.addEventListener('click', () => { stopCam(); video.style.display = 'none'; shotBtn.hidden = true; captureInput.value = ''; captureInput.click(); });
+galleryInput.addEventListener('change', () => { loadFile(galleryInput.files && galleryInput.files[0]); galleryInput.value = ''; });
+captureInput.addEventListener('change', () => { loadFile(captureInput.files && captureInput.files[0]); captureInput.value = ''; });
 
 goBtn.addEventListener('click', async () => {
   if(ocrRunning) return; // 防止识别中重复点击
